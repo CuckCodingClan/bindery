@@ -1,6 +1,6 @@
 //! The command registry: defaults, user overrides and conflict detection.
 
-use crate::chord::{Binding, ParseError, Platform};
+use crate::chord::{Binding, Chord, ParseError, Platform};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -197,33 +197,63 @@ impl Keymap {
     /// Every conflict in the current keymap, after resolving `Mod` for the platform.
     pub fn conflicts(&self) -> Vec<Conflict> {
         let p = self.platform;
+        // Overlapping bindings always share their first chord, so only those are compared.
+        let mut groups: BTreeMap<Chord, Vec<(usize, Binding)>> = BTreeMap::new();
+        for (i, c) in self.commands.iter().enumerate() {
+            for b in self.bindings(&c.id) {
+                let r = b.resolve(p);
+                groups.entry(r.chords()[0]).or_default().push((i, r));
+            }
+        }
         let mut found: Vec<Conflict> = Vec::new();
-        for (i, a) in self.commands.iter().enumerate() {
-            for b in &self.commands[i + 1..] {
-                if !scopes_overlap(&a.scope, &b.scope) {
-                    continue;
-                }
-                for x in self.bindings(&a.id) {
-                    for y in self.bindings(&b.id) {
-                        let (rx, ry) = (x.resolve(p), y.resolve(p));
-                        if rx.starts_with(&ry) || ry.starts_with(&rx) {
-                            let shown = if rx.chords().len() <= ry.chords().len() { rx } else { ry };
-                            match found.iter_mut().find(|c| c.binding == shown) {
-                                Some(c) => {
-                                    for id in [&a.id, &b.id] {
-                                        if !c.commands.contains(id) {
-                                            c.commands.push(id.clone());
-                                        }
-                                    }
+        for entries in groups.values() {
+            for (n, (i, x)) in entries.iter().enumerate() {
+                for (j, y) in &entries[n + 1..] {
+                    let (a, b) = (&self.commands[*i], &self.commands[*j]);
+                    if i == j || !scopes_overlap(&a.scope, &b.scope) || !(x.starts_with(y) || y.starts_with(x)) {
+                        continue;
+                    }
+                    let shown = if x.chords().len() <= y.chords().len() { x } else { y };
+                    match found.iter_mut().find(|c| &c.binding == shown) {
+                        Some(c) => {
+                            for id in [&a.id, &b.id] {
+                                if !c.commands.contains(id) {
+                                    c.commands.push(id.clone());
                                 }
-                                None => found.push(Conflict { binding: shown, commands: vec![a.id.clone(), b.id.clone()] }),
                             }
                         }
+                        None => found.push(Conflict { binding: shown.clone(), commands: vec![a.id.clone(), b.id.clone()] }),
                     }
                 }
             }
         }
         found
+    }
+
+    /// Removes from every other command the bindings that overlap `binding`, so
+    /// `binding` can be given to one command without a conflict. Returns the ids
+    /// that lost a binding. If one of them is locked, nothing is changed.
+    pub fn unbind_clashes(&mut self, binding: &Binding, scope: &str, except: Option<&str>) -> Result<Vec<String>, Error> {
+        let p = self.platform;
+        let b = binding.resolve(p);
+        let clashing = self.clashes(binding, scope, except);
+        if let Some(locked) = clashing.iter().find(|c| c.locked) {
+            return Err(Error::Locked(locked.id.clone()));
+        }
+        let ids: Vec<String> = clashing.iter().map(|c| c.id.clone()).collect();
+        for id in &ids {
+            let kept: Vec<Binding> = self
+                .bindings(id)
+                .iter()
+                .filter(|o| {
+                    let o = o.resolve(p);
+                    !(o.starts_with(&b) || b.starts_with(&o))
+                })
+                .cloned()
+                .collect();
+            self.set(id, kept)?;
+        }
+        Ok(ids)
     }
 
     /// Finds the command a complete key sequence triggers in `active_scope`.
@@ -390,6 +420,28 @@ mod tests {
         let hits = k.clashes(&rec, GLOBAL, None);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, "file.save");
+    }
+
+    #[test]
+    fn unbind_clashes_takes_the_key_from_other_commands() {
+        let mut k = demo();
+        let f = Binding::parse("F").unwrap();
+        let lost = k.unbind_clashes(&f, "graph", Some("graph.frame")).unwrap();
+        assert_eq!(lost, vec!["view.fit".to_string()]);
+        // Only the overlapping binding went; the other one stays.
+        assert_eq!(k.bindings("view.fit").len(), 1);
+        assert_eq!(k.bindings("view.fit")[0].to_string(), "Mod+0");
+        assert!(k.conflicts().is_empty());
+    }
+
+    #[test]
+    fn unbind_clashes_changes_nothing_if_a_command_is_locked() {
+        let mut k = demo();
+        k.set_str("file.save", &["Mod+S", "Escape"]).unwrap();
+        let before = k.overrides().clone();
+        let esc = Binding::parse("Escape").unwrap();
+        assert_eq!(k.unbind_clashes(&esc, GLOBAL, Some("view.fit")), Err(Error::Locked("ui.cancel".into())));
+        assert_eq!(k.overrides(), &before);
     }
 
     #[test]

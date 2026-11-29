@@ -58,6 +58,15 @@ impl Modifiers {
         self.0 & other.0 == other.0
     }
 
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// This set with the modifiers in `other` removed.
+    pub fn without(self, other: Modifiers) -> Modifiers {
+        Modifiers(self.0 & !other.0)
+    }
+
     fn parse(s: &str) -> Option<Modifiers> {
         Some(match s.to_ascii_lowercase().as_str() {
             "mod" => Modifiers::MOD,
@@ -118,6 +127,17 @@ impl Chord {
         Chord { mods: self.mods.resolve(platform), key: self.key }
     }
 
+    /// The opposite of [`resolve`](Chord::resolve): replaces the platform's
+    /// command modifier (Cmd on macOS, Ctrl elsewhere) with `Mod`. Use it on a
+    /// chord recorded from the keyboard, so the saved binding works on every platform.
+    pub fn portable(self, platform: Platform) -> Chord {
+        let command = if platform == Platform::Mac { Modifiers::META } else { Modifiers::CTRL };
+        if !self.mods.contains(command) {
+            return self;
+        }
+        Chord { mods: self.mods.without(command) | Modifiers::MOD, key: self.key }
+    }
+
     /// A label for the user: `⌘⇧S` on macOS, `Ctrl+Shift+S` elsewhere.
     /// `Mod` is shown as the platform's modifier.
     pub fn label(&self, platform: Platform) -> String {
@@ -130,7 +150,7 @@ impl Chord {
                     out.push_str(sym);
                 }
             }
-            out.push_str(c.key.name());
+            out.push_str(c.key.label());
         } else {
             for (flag, name) in [(Modifiers::CTRL, "Ctrl"), (Modifiers::ALT, "Alt"), (Modifiers::SHIFT, "Shift"), (Modifiers::META, "Meta")] {
                 if m.contains(flag) {
@@ -138,7 +158,7 @@ impl Chord {
                     out.push('+');
                 }
             }
-            out.push_str(c.key.name());
+            out.push_str(c.key.label());
         }
         out
     }
@@ -251,6 +271,20 @@ mod tests {
         assert_eq!(c.resolve(Platform::Other), Chord::parse("Ctrl+Shift+S").unwrap());
         assert_eq!(c.label(Platform::Mac), "⇧⌘S");
         assert_eq!(c.label(Platform::Other), "Ctrl+Shift+S");
+        assert_eq!(Chord::parse("Mod+BracketLeft").unwrap().label(Platform::Other), "Ctrl+[");
+        assert_eq!(Chord::parse("PageDown").unwrap().label(Platform::Other), "PgDn");
+    }
+
+    #[test]
+    fn portable_undoes_resolve() {
+        let c = Chord::parse("Mod+Shift+S").unwrap();
+        for p in [Platform::Mac, Platform::Other] {
+            assert_eq!(c.resolve(p).portable(p), c);
+        }
+        // Ctrl on macOS is not the command modifier, so it stays.
+        let ctrl = Chord::parse("Ctrl+S").unwrap();
+        assert_eq!(ctrl.portable(Platform::Mac), ctrl);
+        assert_eq!(ctrl.portable(Platform::Other), Chord::parse("Mod+S").unwrap());
     }
 
     #[test]

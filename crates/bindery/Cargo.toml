@@ -4,7 +4,6 @@ description = "Toolkit-neutral keyboard shortcut registry with user overrides an
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-rust-version.workspace = true
 keywords = ["keybindings", "shortcuts", "hotkeys", "keymap"]
 categories = ["gui", "config"]
 

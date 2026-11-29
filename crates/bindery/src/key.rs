@@ -80,6 +80,32 @@ impl Key {
         self.0
     }
 
+    /// Short label for the user: the character on a US keyboard for punctuation
+    /// (`"["`, `"-"`), a short word for the rest (`"Esc"`, `"PgUp"`, `"Up"`).
+    pub fn label(&self) -> &'static str {
+        match self.0 {
+            "Minus" => "-",
+            "Equal" => "=",
+            "BracketLeft" => "[",
+            "BracketRight" => "]",
+            "Backslash" => "\\",
+            "Semicolon" => ";",
+            "Quote" => "'",
+            "Comma" => ",",
+            "Period" => ".",
+            "Slash" => "/",
+            "Backquote" => "`",
+            "Escape" => "Esc",
+            "PageUp" => "PgUp",
+            "PageDown" => "PgDn",
+            "ArrowUp" => "Up",
+            "ArrowDown" => "Down",
+            "ArrowLeft" => "Left",
+            "ArrowRight" => "Right",
+            other => other,
+        }
+    }
+
     /// The W3C `KeyboardEvent.code` string (`"KeyS"`, `"Digit0"`, `"Escape"`).
     pub fn code(&self) -> String {
         let b = self.0.as_bytes();
