@@ -1,58 +1,52 @@
 # Bindery
 
-A toolkit-neutral building block for user-customizable keyboard shortcuts.
+An embeddable keyboard-shortcut editor for egui apps, with a toolkit-neutral Rust core. Register your app’s commands and defaults; Bindery provides the visual keyboard, searchable command list, key recording, and conflict prompts. Your app still decides what each command does and where to save user preferences.
 
-You register commands with default bindings. Bindery stores the user's overrides, finds conflicts and saves the result. It has no GUI or windowing dependency. Small adapter crates (planned) translate a toolkit's key events into Bindery's types, and editor widgets sit on top.
+![Bindery showing the Ctrl layer and a shortcut conflict](docs/editor.png)
 
-**Status:** early. The core crate works and is tested. Adapters and the editor UI are not written yet.
+## Try the editor
+
+With stable Rust 1.95 or newer and a desktop environment:
+
+```sh
+cargo run --locked -p bindery-egui --example demo
+```
+
+Select a command, then click a key on the visual keyboard, or use the row’s **+** button and press a shortcut. Toggle modifiers on the keyboard to inspect or assign a different layer. The demo displays the last command triggered and saves customizations to `bindery-demo-keymap.json` in the working directory.
+
+## Embed it
+
+- **`bindery`**: command registry, defaults, overrides, conflicts, and optional JSON persistence (`json` feature). No GUI dependencies.
+- **`bindery-egui`**: the ready-to-use shortcut editor and input adapter for egui 0.37. See the [widget documentation](crates/bindery-egui/src/lib.rs) and [runnable demo](crates/bindery-egui/examples/demo.rs).
+
+Neither crate is published on crates.io. Use a Git dependency pinned to a tag or revision, or a path dependency in a local checkout:
+
+```toml
+[dependencies]
+bindery = { git = "https://github.com/CuckCodingClan/bindery", tag = "v0.1.0", features = ["json"] }
+bindery-egui = { git = "https://github.com/CuckCodingClan/bindery", tag = "v0.1.0" }
+egui = "0.37"
+```
+
+Register commands with stable IDs. Keep a `KeymapEditor` in your app state and call `editor.show(ui, &mut keymap)` where you want the editor. Save overrides when the response reports a change. The demo also shows how to intercept key events and dispatch commands without triggering them during recording.
+
+The core is independently usable:
 
 ```rust
-use bindery::{Binding, Command, Keymap, GLOBAL};
+use bindery::{Binding, Command, Keymap};
 
 let mut keymap = Keymap::new();
 keymap.register(Command::new("file.save", "Save", "File", &["Mod+S"]));
-keymap.register(Command::new("view.fit", "Fit", "View", &["Mod+0", "F"]));
-keymap.register(Command::new("graph.frame", "Frame all", "Graph", &["F"]).scope("graph"));
-
-// The user rebinds a command.
 keymap.set_str("file.save", &["Mod+Alt+S"]).unwrap();
-
-// While recording a key, warn about clashes before accepting it.
-let recorded = Binding::parse("F").unwrap();
-let clashes = keymap.clashes(&recorded, "graph", Some("graph.frame"));
-assert_eq!(clashes[0].id, "view.fit");
-
-// At runtime, ask what a pressed key means in the current scope.
-let pressed = Binding::parse("F").unwrap();
-assert_eq!(keymap.lookup(&pressed, "graph").unwrap().id, "graph.frame");
+let shortcut = Binding::parse("Mod+Alt+S").unwrap();
+assert_eq!(keymap.lookup(&shortcut, "global").unwrap().id, "file.save");
 ```
 
-## Model
+## Keymap behavior
 
-- **Keys are physical positions** (W3C `KeyboardEvent.code` names), so bindings keep working on AZERTY, Dvorak and other layouts.
-- **`Mod`** means Cmd on macOS and Ctrl elsewhere. Conflicts are checked after resolving it.
-- **Bindings** are one chord (`Mod+S`) or a sequence (`Mod+K, Mod+C`). A sequence whose start equals another binding is reported as a conflict, because the longer one could never fire.
-- **Scopes** (`global`, `graph`, ...): two commands conflict only if their scopes can be active together. `global` overlaps everything. A more specific scope wins over `global` on lookup.
-- **Overrides replace defaults.** Setting a command back to its defaults removes the override. An empty list means "unbound".
-- **Locked commands** are listed but cannot be rebound.
-- **Command ids are stable strings** (`"file.save"`). Your program keeps its own enum and maps it to ids.
+- **Scopes:** one application scope is active at a time alongside `global`. Its bindings take precedence over `global`.
+- **Portability:** `Mod` means Cmd on macOS and Ctrl elsewhere. The egui adapter prefers physical key positions when available; the on-screen labels show a US ANSI layout, not the current OS layout.
+- **Overrides:** each override replaces one command’s defaults; an empty list means unbound. Versioned JSON saves only overrides. The host app supplies the storage location.
+- **Limits:** the egui adapter records and dispatches single chords. The core can represent, store and check multi-chord sequences, but the adapter does not dispatch them. There are no system-wide shortcuts, mouse bindings, modifier-only bindings, or numpad support in this preview.
 
-## Saving
-
-Enable the `json` feature to save and load overrides. Only the user's changes are stored, so new defaults in a later version of your program still take effect. Ids that no longer exist are skipped and returned, so an old or newer file still loads.
-
-```toml
-bindery = { version = "0.1", features = ["json"] }
-```
-
-## Not covered yet
-
-Numpad and media keys, mouse bindings, modifier-only bindings, held-key (tap/hold) behaviour, and the egui adapter and editor UI.
-
-## Related crates
-
-[`kbd`](https://crates.io/crates/kbd) is a hotkey engine with layers and sequences, and has a `kbd-egui` bridge. Bindery is aimed at the part around it: a user-editable command registry with conflict detection and persistence.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+See the [comparison with related crates](docs/related.md) and [contribution guide](CONTRIBUTING.md). Bindery is licensed under the [MIT License](LICENSE).

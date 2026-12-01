@@ -17,11 +17,11 @@ cargo test -p bindery
 cargo test -p bindery --all-features
 ```
 
-On Linux, the egui crate's tests render with wgpu. Without a GPU, install a software Vulkan driver (`sudo apt-get install libvulkan1 mesa-vulkan-drivers`). The CI workflow does the same.
+The regular widget tests are headless. The optional ignored screenshot tests render with wgpu and require a GPU or a software Vulkan driver such as Mesa lavapipe.
 
 ## The clippy gate
 
-CI rejects any clippy warning. Run the same command before you push:
+Before pushing, run Clippy with warnings denied:
 
 ```sh
 cargo clippy --locked --keep-going --workspace --all-features --all-targets -- -D warnings

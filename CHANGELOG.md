@@ -3,9 +3,11 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Bindery has not had a release yet. Until 1.0, minor versions may change the API.
+Until 1.0, minor versions may change the API.
 
 ## [Unreleased]
+
+## [0.1.0]
 
 ### Added
 
@@ -19,9 +21,7 @@ Bindery has not had a release yet. Until 1.0, minor versions may change the API.
 - Key labels for display (`Ctrl+Shift+S`, or `⇧⌘S` on macOS) and W3C `KeyboardEvent.code` names for keys.
 - Portable chords: `Mod` stands for Cmd on macOS and Ctrl elsewhere. `Chord::resolve` and `Chord::portable` convert in both directions.
 
-### In progress
-
-- `bindery-egui`: an egui shortcut editor with an on-screen keyboard. Not released.
+- `bindery-egui`: an embeddable egui 0.37 shortcut editor with a visual keyboard, modifier layers, search, key recording, conflict resolution, and a runnable demo.
 
 ### Not covered yet
 
