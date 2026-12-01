@@ -1,0 +1,19 @@
+[package]
+name = "bindery-egui"
+description = "egui shortcut editor with a visual keyboard, built on bindery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version = "1.95"
+keywords = ["keybindings", "shortcuts", "egui", "keymap"]
+categories = ["gui"]
+
+[dependencies]
+bindery = { path = "../bindery", version = "0.1.0" }
+egui = { version = "0.37", default-features = false }
+
+[dev-dependencies]
+bindery = { path = "../bindery", version = "0.1.0", features = ["json"] }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11"] }
+egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
+egui_kittest = { version = "0.37", features = ["wgpu", "snapshot"] }
