@@ -4,7 +4,7 @@ mod common;
 
 use common::{bindings, harness};
 use egui::{Key, Modifiers};
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 
 #[test]
 fn recording_a_key_adds_a_portable_binding() {
@@ -222,12 +222,30 @@ fn click_on_a_key_with_nothing_selected_filters_the_list() {
     h.get_by_label("Key S").click();
     h.run();
 
+    assert_eq!(h.get_by_label("Key S").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    assert_eq!(h.get_by_label("Key O").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    assert!(h.query_by_label_contains("Commands using").is_none());
     h.get_by_label("Save");
     assert!(h.query_by_label("Open").is_none());
     assert!(h.state().keymap.overrides().is_empty());
 
     h.get_by_label("Clear filter").click();
     h.run();
+    h.get_by_label("Open");
+    assert_eq!(h.get_by_label("Key S").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+}
+
+#[test]
+fn clicking_the_highlighted_key_again_clears_the_filter() {
+    let mut h = harness(common::small_keymap());
+    h.get_by_label("Toggle Ctrl").click();
+    h.run();
+    h.get_by_label("Key S").click();
+    h.run();
+    assert_eq!(h.get_by_label("Key S").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    h.get_by_label("Key S").click();
+    h.run();
+    assert_eq!(h.get_by_label("Key S").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
     h.get_by_label("Open");
 }
 

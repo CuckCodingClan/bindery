@@ -90,12 +90,6 @@ impl KeymapEditor {
         ui.add_space(ui.spacing().item_spacing.y);
         let layout_changed = self.layout_controls(ui);
         self.keyboard(ui, keymap, &conflict_chords, &mut changed);
-        let hint = match self.selected.as_deref().and_then(|id| keymap.command(id)) {
-            Some(c) if c.locked => format!("{} is locked", c.name),
-            Some(c) => format!("Click a key to add it to {}, or use + to record it", c.name),
-            None => "Select a command to assign keys, or click a key to list its commands".to_owned(),
-        };
-        ui.weak(hint);
         changed |= self.prompt(ui, keymap);
         ui.separator();
         changed |= self.command_list(ui, keymap, &conflict_ids);
@@ -158,6 +152,9 @@ impl KeymapEditor {
                 if clear.clicked() {
                     self.search.clear();
                 }
+            }
+            if self.key_filter.is_some() && ui.small_button("Clear filter").clicked() {
+                self.key_filter = None;
             }
             if conflict_count > 0 || self.conflicts_only {
                 let text = if conflict_count == 1 { "1 conflict".to_owned() } else { format!("{conflict_count} conflicts") };
@@ -224,7 +221,7 @@ impl KeymapEditor {
             .map(|id| keymap.bindings(id).iter().map(|b| b.resolve(platform).chords()[0]).collect())
             .unwrap_or_default();
 
-        let view = KeyboardView { platform, layout: self.layout, layer, bound: &bound, selected: &selected, conflicts: conflict_chords };
+        let view = KeyboardView { platform, layout: self.layout, layer, bound: &bound, selected: &selected, filter: self.key_filter, conflicts: conflict_chords };
         match keyboard::show(ui, &view) {
             Some(KeyAction::Toggle(flag)) => self.toggle_layer(flag),
             Some(KeyAction::Press(key)) => *changed |= self.press_key(keymap, Chord::new(layer, key), platform),
@@ -234,6 +231,7 @@ impl KeymapEditor {
 
     fn toggle_layer(&mut self, flag: Modifiers) {
         self.layer = if self.layer.contains(flag) { self.layer.without(flag) } else { self.layer | flag };
+        self.key_filter = None;
     }
 
     /// A click on a key of the drawn keyboard, with the layer's modifiers.
@@ -242,7 +240,7 @@ impl KeymapEditor {
             Some(id) => self.assign(keymap, &id, chord.portable(platform)),
             None => {
                 let chord = chord.resolve(platform);
-                self.key_filter = if self.key_filter == Some(chord) { None } else { Some(chord) };
+                self.key_filter = if self.key_filter.is_some_and(|filter| filter.key == chord.key) { None } else { Some(chord) };
                 false
             }
         }
@@ -321,17 +319,7 @@ impl KeymapEditor {
     }
 
     fn command_list(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap, conflict_ids: &HashSet<&str>) -> bool {
-        let platform = keymap.platform();
         let mut actions = Vec::new();
-
-        if let Some(chord) = self.key_filter {
-            ui.horizontal(|ui| {
-                ui.label(format!("Commands using {}", self.layout.chord_label(&chord, platform)));
-                if ui.small_button("Clear filter").clicked() {
-                    self.key_filter = None;
-                }
-            });
-        }
 
         let needle = self.search.trim().to_lowercase();
         ui.scope(|ui| {
@@ -469,10 +457,12 @@ impl KeymapEditor {
         for action in actions {
             match action {
                 ListAction::Select(id) => {
+                    self.key_filter = None;
                     self.selected = if self.selected.as_deref() == Some(id.as_str()) { None } else { Some(id) };
                     self.pending = None;
                 }
                 ListAction::Record(id) => {
+                    self.key_filter = None;
                     self.confirm_reset = false;
                     self.pending = None;
                     if self.recording.as_deref() == Some(id.as_str()) {

@@ -19,6 +19,8 @@ pub(crate) struct KeyboardView<'a> {
     pub bound: &'a HashMap<Chord, Vec<String>>,
     /// First chords of the selected command.
     pub selected: &'a HashSet<Chord>,
+    /// The clicked chord used to filter the command list.
+    pub filter: Option<Chord>,
     /// First chords that are part of a conflict.
     pub conflicts: &'a HashSet<Chord>,
 }
@@ -93,7 +95,7 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
                 let (flag, text) = modifier_cell(modifier, view.platform);
                 let right = seen_modifiers.contains(&flag);
                 seen_modifiers.push(flag);
-                let on = view.layer.contains(flag);
+                let on = view.layer.contains(flag) || view.filter.is_some_and(|chord| chord.mods.contains(flag));
                 let (fill, text_color) = if on {
                     (visuals.selection.bg_fill, visuals.selection.stroke.color)
                 } else {
@@ -112,10 +114,12 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
 
             let Some(key) = Key::parse(name) else { continue };
             let chord = Chord::new(view.layer, key);
-            let is_selected = view.selected.contains(&chord);
+            let is_filtered = view.filter.is_some_and(|filter| filter.key == key);
+            let active = view.selected.contains(&chord) || is_filtered;
+            let stroke = if active { visuals.selection.stroke } else { stroke };
             let (fill, text_color) = if view.conflicts.contains(&chord) {
                 (visuals.error_fg_color.gamma_multiply(0.55), visuals.text_color())
-            } else if is_selected {
+            } else if active {
                 (visuals.selection.bg_fill, visuals.selection.stroke.color)
             } else if view.bound.contains_key(&chord) {
                 (visuals.selection.bg_fill.gamma_multiply(0.45), visuals.text_color())
@@ -130,7 +134,7 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
                 let bottom = Rect::from_min_max(egui::pos2(rect.left(), seam), rect.max);
                 let upper = ui.interact(top, id.with("top"), Sense::CLICK);
                 upper.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Key Enter (upper)"));
-                let stroke = if upper.hovered() { visuals.widgets.hovered.bg_stroke } else { stroke };
+                let stroke = if upper.hovered() && !active { visuals.widgets.hovered.bg_stroke } else { stroke };
                 painter.rect_filled(top, 0.0, fill);
                 painter.rect_filled(bottom, 0.0, fill);
                 painter.add(egui::Shape::closed_line(vec![
@@ -146,10 +150,11 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
             paint_label(painter, rect, legend, unit * 0.3, text_color);
 
             let response = response.on_hover_ui(|ui| {
+                if is_filtered { ui.label("Filtering commands · click again to clear"); }
                 if legend != key.name() { ui.label(format!("Physical key: {}", key.code())); }
                 if let Some(names) = view.bound.get(&chord) { for name in names { ui.label(name); } }
             });
-            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Key {legend}")));
+            response.widget_info(|| WidgetInfo::selected(Role::Button, true, active, format!("Key {legend}")));
             if response.clicked() {
                 action = Some(KeyAction::Press(key));
             }

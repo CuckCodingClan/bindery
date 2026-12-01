@@ -30,6 +30,11 @@ fn render(theme: Theme, layout: KeyboardLayout, name: &str) {
     h.run();
     h.get_by_label("Toggle Ctrl").click();
     h.run();
+    h.get_by_label("Duplicate Line").click();
+    h.run();
+    h.get_by_label("Key D").click();
+    h.run();
+    h.get_by_label("Clear filter");
     let image = h.render().expect("render");
     image.save(format!("{dir}/{name}")).expect("save png");
 }
