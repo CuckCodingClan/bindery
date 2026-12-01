@@ -86,12 +86,12 @@ impl KeymapEditor {
         let conflict_chords: HashSet<Chord> = conflicts.iter().map(|c| c.binding.chords()[0]).collect();
         let conflict_ids: HashSet<&str> = conflicts.iter().flat_map(|c| c.commands.iter().map(String::as_str)).collect();
 
-        changed |= self.toolbar(ui, keymap, conflicts.len());
-        ui.add_space(ui.spacing().item_spacing.y);
         let layout_changed = self.layout_controls(ui);
+        ui.add_space(ui.spacing().item_spacing.y);
         self.keyboard(ui, keymap, &conflict_chords, &mut changed);
-        changed |= self.prompt(ui, keymap);
         ui.separator();
+        changed |= self.command_toolbar(ui, keymap, conflicts.len());
+        changed |= self.prompt(ui, keymap);
         changed |= self.command_list(ui, keymap, &conflict_ids);
 
         EditorResponse { changed, layout_changed }
@@ -136,7 +136,7 @@ impl KeymapEditor {
         })
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap, conflict_count: usize) -> bool {
+    fn command_toolbar(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap, conflict_count: usize) -> bool {
         let mut changed = false;
         let width = (ui.available_width() * 0.48).min(360.0);
         let customized = keymap.overrides().len();
