@@ -4,10 +4,11 @@
 //! `bindery-demo-keymap.json` in the working directory and loaded at start-up.
 
 use bindery::{Command, Keymap};
-use bindery_egui::{triggered, KeymapEditor};
+use bindery_egui::{triggered, KeyboardLayout, KeymapEditor};
 use egui::{CentralPanel, Panel};
 
 const SAVE_FILE: &str = "bindery-demo-keymap.json";
+const LAYOUT_FILE: &str = "bindery-demo-layout.txt";
 /// The scope the demo window is "in". Commands of the `canvas` scope win over `global` ones.
 const ACTIVE_SCOPE: &str = "canvas";
 
@@ -54,7 +55,13 @@ impl Demo {
             },
             Err(_) => "Press a shortcut".to_owned(),
         };
-        Demo { keymap, editor: KeymapEditor::default(), last }
+        let mut editor = KeymapEditor::default();
+        if let Ok(preference) = std::fs::read_to_string(LAYOUT_FILE) {
+            if let Some(layout) = KeyboardLayout::from_id(preference.trim()) {
+                editor.set_keyboard_layout(layout);
+            }
+        }
+        Demo { keymap, editor, last }
     }
 }
 
@@ -69,11 +76,17 @@ impl eframe::App for Demo {
             ui.label(&self.last);
         });
         CentralPanel::default().show(ui, |ui| {
-            if self.editor.show(ui, &mut self.keymap).changed {
+            let response = self.editor.show(ui, &mut self.keymap);
+            if response.changed {
                 self.last = match std::fs::write(SAVE_FILE, self.keymap.to_json()) {
                     Ok(()) => format!("Saved {SAVE_FILE}"),
                     Err(e) => format!("Could not save {SAVE_FILE}: {e}"),
                 };
+            }
+            if response.layout_changed {
+                if let Err(e) = std::fs::write(LAYOUT_FILE, self.editor.keyboard_layout().as_str()) {
+                    self.last = format!("Could not save {LAYOUT_FILE}: {e}");
+                }
             }
         });
     }

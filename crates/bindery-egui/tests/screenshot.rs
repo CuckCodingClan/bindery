@@ -12,17 +12,19 @@ mod common;
 use common::{builder, demo_keymap, State};
 use egui::Theme;
 use egui_kittest::kittest::Queryable;
-use bindery_egui::KeymapEditor;
+use bindery_egui::{KeyboardLayout, KeymapEditor};
 
-fn render(theme: Theme, name: &str) {
+fn render(theme: Theme, layout: KeyboardLayout, name: &str) {
     let dir = std::env::var("BINDERY_SHOT_DIR").expect("set BINDERY_SHOT_DIR");
+    let mut editor = KeymapEditor::default();
+    editor.set_keyboard_layout(layout);
     let mut h = builder().wgpu().with_theme(theme).build_ui_state(
         |ui, state: &mut State| {
             egui::CentralPanel::default().show(ui, |ui| {
                 state.editor.show(ui, &mut state.keymap);
             });
         },
-        State { keymap: demo_keymap(), editor: KeymapEditor::default(), changed: false },
+        State { keymap: demo_keymap(), editor, changed: false },
     );
     h.get_by_label("Duplicate Line").click();
     h.run();
@@ -35,11 +37,11 @@ fn render(theme: Theme, name: &str) {
 #[test]
 #[ignore = "needs a GPU or software Vulkan driver"]
 fn editor_dark() {
-    render(Theme::Dark, "editor-dark.png");
+    render(Theme::Dark, KeyboardLayout::GermanIso, "editor-dark.png");
 }
 
 #[test]
 #[ignore = "needs a GPU or software Vulkan driver"]
 fn editor_light() {
-    render(Theme::Light, "editor-light.png");
+    render(Theme::Light, KeyboardLayout::FrenchIso, "editor-light.png");
 }

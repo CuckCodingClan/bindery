@@ -14,6 +14,8 @@ cargo run --locked -p bindery-egui --example demo
 
 Select a command, then click a key on the visual keyboard, or use the row’s **+** button and press a shortcut. Toggle modifiers on the keyboard to inspect or assign a different layer. The demo displays the last command triggered and saves customizations to `bindery-demo-keymap.json` in the working directory.
 
+Use the keyboard layout picker for **US QWERTY**, **German/Austrian QWERTZ**, or **French AZERTY**. This changes the editor's keycaps and shortcut labels, not your OS input layout or saved bindings. The demo remembers the display layout separately in `bindery-demo-layout.txt`. Click the conflict count to see the commands involved; **Reset all** asks before discarding your customizations.
+
 ## Embed it
 
 - **`bindery`**: command registry, defaults, overrides, conflicts, and optional JSON persistence (`json` feature). No GUI dependencies.
@@ -45,7 +47,7 @@ assert_eq!(keymap.lookup(&shortcut, "global").unwrap().id, "file.save");
 ## Keymap behavior
 
 - **Scopes:** one application scope is active at a time alongside `global`. Its bindings take precedence over `global`.
-- **Portability:** `Mod` means Cmd on macOS and Ctrl elsewhere. The egui adapter prefers physical key positions when available; the on-screen labels show a US ANSI layout, not the current OS layout.
+- **Portability:** `Mod` means Cmd on macOS and Ctrl elsewhere. The egui adapter prefers physical key positions when available. Choose the matching display layout manually; Bindery does not detect it from your OS.
 - **Overrides:** each override replaces one command’s defaults; an empty list means unbound. Versioned JSON saves only overrides. The host app supplies the storage location.
 - **Limits:** the egui adapter records and dispatches single chords. The core can represent, store and check multi-chord sequences, but the adapter does not dispatch them. There are no system-wide shortcuts, mouse bindings, modifier-only bindings, or numpad support in this preview.
 

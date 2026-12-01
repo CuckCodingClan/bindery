@@ -7,6 +7,15 @@ Until 1.0, minor versions may change the API.
 
 ## [Unreleased]
 
+### Added
+
+- Pick a US ANSI QWERTY, German/Austrian ISO QWERTZ, or French ISO AZERTY keyboard in the editor without changing saved bindings.
+- Filter the command list to conflicts, see the other commands involved, and clear the search in one click.
+
+### Changed
+
+- Resetting all shortcuts requires confirmation. Unbound commands are labeled explicitly.
+
 ## [0.1.0]
 
 ### Added

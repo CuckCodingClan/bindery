@@ -17,18 +17,11 @@ pub struct EditorResponse {
     pub layout_changed: bool,
 }
 
-/// A command that already uses a key the user is trying to assign.
-struct Clash {
-    name: String,
-    locked: bool,
-}
 
 /// A binding waiting for the user to choose between replacing and cancelling.
 struct Pending {
     command: String,
-    scope: String,
     binding: Binding,
-    clashes: Vec<Clash>,
 }
 
 /// Something the user did in the command list, applied after the list is drawn.
@@ -48,6 +41,8 @@ enum ListAction {
 pub struct KeymapEditor {
     layout: KeyboardLayout,
     search: String,
+    conflicts_only: bool,
+    confirm_reset: bool,
     selected: Option<String>,
     recording: Option<String>,
     /// Modifiers toggled on the drawn keyboard, always concrete (never `Mod`).
@@ -131,11 +126,11 @@ impl KeymapEditor {
         ctx.input_mut(|input| {
             let mut found = None;
             input.events.retain(|event| match event {
-                egui::Event::Key { key, physical_key, pressed, modifiers, .. } => {
+                egui::Event::Key { key, physical_key, pressed, repeat, modifiers } => {
                     let Some(chord) = chord_from_egui(*key, *physical_key, *modifiers) else {
                         return true;
                     };
-                    if *pressed && found.is_none() {
+                    if *pressed && !*repeat && found.is_none() {
                         found = Some(if chord.key.name() == "Escape" { Recorded::Cancel } else { Recorded::Chord(chord) });
                     }
                     false
@@ -149,28 +144,58 @@ impl KeymapEditor {
 
     fn toolbar(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap, conflict_count: usize) -> bool {
         let mut changed = false;
-        ui.horizontal(|ui| {
-            let width = ui.available_width() * 0.4;
-            ui.add(TextEdit::singleline(&mut self.search).hint_text("Search commands").desired_width(width));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let customized = !keymap.overrides().is_empty();
-                if ui.add_enabled(customized, Button::new("Reset all")).clicked() {
-                    keymap.reset_all();
-                    self.pending = None;
-                    changed = true;
+        let width = (ui.available_width() * 0.48).min(360.0);
+        let customized = keymap.overrides().len();
+        self.confirm_reset &= customized > 0;
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(TextEdit::singleline(&mut self.search).hint_text("Search commands").desired_width(width)).changed() {
+                self.selected = None;
+                self.pending = None;
+            }
+            if !self.search.is_empty() {
+                let clear = ui.small_button("×").on_hover_text("Clear search");
+                clear.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Clear search"));
+                if clear.clicked() {
+                    self.search.clear();
                 }
-                if conflict_count > 0 {
-                    let text = if conflict_count == 1 { "1 conflict".to_owned() } else { format!("{conflict_count} conflicts") };
-                    ui.label(RichText::new(text).color(ui.visuals().error_fg_color));
+            }
+            if conflict_count > 0 || self.conflicts_only {
+                let text = if conflict_count == 1 { "1 conflict".to_owned() } else { format!("{conflict_count} conflicts") };
+                let text = RichText::new(text).color(if conflict_count > 0 { ui.visuals().error_fg_color } else { ui.visuals().text_color() });
+                if ui.add(Button::selectable(self.conflicts_only, text)).on_hover_text("Show only commands with conflicting shortcuts").clicked() {
+                    self.conflicts_only = !self.conflicts_only;
+                    if self.conflicts_only {
+                        self.key_filter = None;
+                        self.search.clear();
+                        self.selected = None;
+                    }
+                }
+            }
+            if ui.add_enabled(customized > 0, Button::new("Reset all")).clicked() {
+                self.confirm_reset = !self.confirm_reset;
+                self.pending = None;
+                self.recording = None;
+            }
+        });
+        if self.confirm_reset {
+            ui.horizontal_wrapped(|ui| {
+                let noun = if customized == 1 { "command" } else { "commands" };
+                ui.label(format!("Restore default shortcuts for {customized} customized {noun}?"));
+                if ui.button("Restore defaults").clicked() {
+                    keymap.reset_all();
+                    self.confirm_reset = false;
+                    changed = true;
+                } else if ui.button("Cancel").clicked() {
+                    self.confirm_reset = false;
                 }
             });
-        });
+        }
         changed
     }
 
     fn layout_controls(&mut self, ui: &mut egui::Ui) -> bool {
         let before = self.layout;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Keyboard layout:");
             ui.selectable_value(&mut self.layout, KeyboardLayout::UsAnsi, "US ANSI");
             ui.selectable_value(&mut self.layout, KeyboardLayout::GermanIso, "German ISO");
@@ -226,6 +251,7 @@ impl KeymapEditor {
     /// Adds `chord` to a command, or asks what to do if another command uses it.
     /// Returns true if the keymap changed.
     fn assign(&mut self, keymap: &mut Keymap, id: &str, chord: Chord) -> bool {
+        self.confirm_reset = false;
         let platform = keymap.platform();
         let Some(command) = keymap.command(id) else { return false };
         if command.locked {
@@ -236,30 +262,33 @@ impl KeymapEditor {
         if keymap.bindings(id).iter().any(|b| b.resolve(platform) == wanted) {
             return false;
         }
-        let clashes: Vec<Clash> = keymap
-            .clashes(&binding, &command.scope, Some(id))
-            .into_iter()
-            .map(|c| Clash { name: c.name.clone(), locked: c.locked })
-            .collect();
-        if clashes.is_empty() {
+        if keymap.clashes(&binding, &command.scope, Some(id)).is_empty() {
             self.pending = None;
             return add_binding(keymap, id, binding);
         }
-        self.pending = Some(Pending { command: id.to_owned(), scope: command.scope.clone(), binding, clashes });
+        self.pending = Some(Pending { command: id.to_owned(), binding });
         false
     }
 
     /// The inline question shown when a new binding clashes with another command.
     fn prompt(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap) -> bool {
         let Some(pending) = &self.pending else { return false };
+        let Some(command) = keymap.command(&pending.command).filter(|c| !c.locked) else {
+            self.pending = None;
+            return false;
+        };
+        let scope = command.scope.clone();
+        let clashes: Vec<_> = keymap.clashes(&pending.binding, &scope, Some(&pending.command));
         let platform = keymap.platform();
         let label = self.layout.binding_label(&pending.binding, platform);
-        let names = pending.clashes.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
-        let locked = pending.clashes.iter().any(|c| c.locked);
+        let names = clashes.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
+        let locked = clashes.iter().any(|c| c.locked);
         let message = if locked {
-            format!("{label} is used by {names}, which is locked and cannot be changed.")
+            format!("{label} is used by {names}. A conflicting command is locked.")
+        } else if clashes.is_empty() {
+            format!("{label} is available for {}.", command.name)
         } else {
-            format!("{label} is already used by {names}.")
+            format!("{label} is already used by {names}. Move it to {}?", command.name)
         };
 
         let (mut replace, mut cancel) = (false, false);
@@ -273,7 +302,7 @@ impl KeymapEditor {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(message);
                     if !locked {
-                        replace = ui.button("Replace").clicked();
+                        replace = ui.button(if clashes.is_empty() { "Assign" } else { "Replace" }).clicked();
                     }
                     cancel = ui.button("Cancel").clicked();
                 });
@@ -283,7 +312,7 @@ impl KeymapEditor {
             self.pending = None;
         } else if replace {
             if let Some(p) = self.pending.take() {
-                if keymap.unbind_clashes(&p.binding, &p.scope, Some(&p.command)).is_ok() {
+                if keymap.unbind_clashes(&p.binding, &scope, Some(&p.command)).is_ok() {
                     return add_binding(keymap, &p.command, p.binding);
                 }
             }
@@ -324,7 +353,9 @@ impl KeymapEditor {
                 let visible: Vec<_> = keymap
                     .commands()
                     .iter()
-                    .filter(|c| c.group == group && self.matches(keymap, c, &needle))
+                    .filter(|c| c.group == group
+                        && (!self.conflicts_only || conflict_ids.contains(c.id.as_str()))
+                        && self.matches(keymap, c, &needle))
                     .collect();
                 if visible.is_empty() {
                     continue;
@@ -337,7 +368,7 @@ impl KeymapEditor {
                 }
             }
             if !any {
-                ui.weak("No matching commands");
+                ui.weak(if self.conflicts_only && conflict_ids.is_empty() { "No shortcut conflicts" } else { "No matching commands" });
             }
         });
         });
@@ -368,14 +399,26 @@ impl KeymapEditor {
             ui.allocate_ui_with_layout(egui::vec2(name_width, 0.0), Layout::left_to_right(Align::Center), |ui| {
                 ui.set_width(name_width);
                 if in_conflict {
-                    ui.label(RichText::new("!").strong().color(ui.visuals().error_fg_color)).on_hover_text("Shares a shortcut with another command");
+                    ui.label(RichText::new("!").strong().color(ui.visuals().error_fg_color)).on_hover_ui(|ui| {
+                        for binding in keymap.bindings(id) {
+                            let names: Vec<_> = keymap.clashes(binding, &command.scope, Some(id)).iter()
+                                .map(|other| other.name.as_str()).collect();
+                            if !names.is_empty() {
+                                ui.label(format!("{} also used by {}", self.layout.binding_label(binding, platform), names.join(", ")));
+                            }
+                        }
+                    });
                 }
                 let selected = self.selected.as_deref() == Some(id.as_str());
-                if ui.add(Button::selectable(selected, &command.name).truncate()).clicked() {
+                if ui.add(Button::selectable(selected, &command.name).truncate())
+                    .on_hover_text(format!("{} · {}", command.name, command.scope)).clicked() {
                     actions.push(ListAction::Select(id.clone()));
                 }
             });
             ui.horizontal_wrapped(|ui| {
+                if keymap.bindings(id).is_empty() {
+                    ui.weak("Unbound");
+                }
                 for (index, binding) in keymap.bindings(id).iter().enumerate() {
                     let label = self.layout.binding_label(binding, platform);
                     Frame::new()
@@ -400,7 +443,7 @@ impl KeymapEditor {
                     return;
                 }
                 let recording = self.recording.as_deref() == Some(id.as_str());
-                let add = ui.add(Button::selectable(recording, "+").small());
+                let add = ui.add(Button::selectable(recording, "+").small()).on_hover_text("Record shortcut");
                 let info = format!("Record shortcut for {}", command.name);
                 add.widget_info(|| WidgetInfo::selected(Role::Button, true, recording, info.clone()));
                 if add.clicked() {
@@ -430,6 +473,7 @@ impl KeymapEditor {
                     self.pending = None;
                 }
                 ListAction::Record(id) => {
+                    self.confirm_reset = false;
                     self.pending = None;
                     if self.recording.as_deref() == Some(id.as_str()) {
                         self.recording = None;

@@ -95,7 +95,7 @@ fn clash_with_a_locked_command_cannot_be_replaced() {
     h.key_press_modifiers(Modifiers::CTRL, Key::Q);
     h.run();
 
-    h.get_by_label_contains("which is locked");
+    h.get_by_label_contains("A conflicting command is locked");
     assert!(h.query_by_label("Replace").is_none());
     h.get_by_label("Cancel").click();
     h.run();
@@ -139,6 +139,15 @@ fn reset_all() {
     let mut h = harness(keymap);
 
     h.get_by_label("Reset all").click();
+    h.run();
+
+    assert_eq!(h.state().keymap.overrides().len(), 2);
+    h.get_by_label("Cancel").click();
+    h.run();
+    assert_eq!(h.state().keymap.overrides().len(), 2);
+    h.get_by_label("Reset all").click();
+    h.run();
+    h.get_by_label("Restore defaults").click();
     h.run();
 
     assert!(h.state().keymap.overrides().is_empty());
@@ -241,4 +250,31 @@ fn conflicts_are_counted() {
     let mut h = harness(common::demo_keymap());
     h.run();
     h.get_by_label("1 conflict");
+}
+
+#[test]
+fn conflict_counter_filters_to_the_commands_involved() {
+    let mut h = harness(common::demo_keymap());
+    h.get_by_label("1 conflict").click();
+    h.run();
+    h.get_by_label("Duplicate Line");
+    h.get_by_label("Duplicate");
+    assert!(h.query_by_label("Save").is_none());
+    h.get_by_label("1 conflict").click();
+    h.run();
+    h.get_by_label("Save");
+}
+
+#[test]
+fn clearing_search_restores_the_list() {
+    let mut h = harness(common::small_keymap());
+    h.get_by_role(egui::Role::TextInput).focus();
+    h.run();
+    h.get_by_role(egui::Role::TextInput).type_text("not a command");
+    h.run();
+    h.get_by_label("No matching commands");
+    h.get_by_label("Clear search").click();
+    h.run();
+    h.get_by_label("Save");
+    h.get_by_label("Open");
 }

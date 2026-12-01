@@ -1,3 +1,5 @@
 /target
 /.work
 Cargo.lock.bak
+/bindery-demo-keymap.json
+/bindery-demo-layout.txt

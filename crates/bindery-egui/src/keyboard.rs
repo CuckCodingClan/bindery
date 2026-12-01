@@ -80,7 +80,8 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
             let id = ui.scope_id().with(("bindery-key", r, c));
 
             if let Some(text) = name.strip_prefix('#') {
-                painter.rect_filled(rect, corner, visuals.widgets.noninteractive.weak_bg_fill);
+                painter.rect_filled(rect, corner, visuals.widgets.inactive.weak_bg_fill);
+                painter.rect_stroke(rect, corner, visuals.widgets.noninteractive.bg_stroke, StrokeKind::Inside);
                 paint_label(painter, rect, text, unit * 0.28, visuals.weak_text_color());
                 continue;
             }
@@ -119,16 +120,28 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
             } else if view.bound.contains_key(&chord) {
                 (visuals.selection.bg_fill.gamma_multiply(0.45), visuals.text_color())
             } else {
-                (visuals.widgets.inactive.weak_bg_fill, visuals.weak_text_color())
+                (visuals.widgets.inactive.weak_bg_fill, visuals.text_color())
             };
-            painter.rect_filled(rect, corner, fill);
-            painter.rect_stroke(rect, corner, stroke, StrokeKind::Inside);
             let legend = view.layout.legend(key);
             if key.name() == "Enter" && view.layout != KeyboardLayout::UsAnsi {
-                let top = Rect::from_min_size(origin + vec2(13.75 * unit, (2.0 + ROW_GAP) * unit), vec2(1.25 * unit, unit)).shrink(unit * 0.04);
-                painter.rect_filled(top, corner, fill);
-                painter.rect_stroke(top, corner, stroke, StrokeKind::Inside);
-                if ui.interact(top, id.with("top"), Sense::click()).clicked() { action = Some(KeyAction::Press(key)); }
+                let top_left = egui::pos2(rect.left() - unit * 0.25, rect.top() - unit);
+                let seam = cell.top();
+                let top = Rect::from_min_max(top_left, egui::pos2(rect.right(), seam));
+                let bottom = Rect::from_min_max(egui::pos2(rect.left(), seam), rect.max);
+                let upper = ui.interact(top, id.with("top"), Sense::CLICK);
+                upper.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Key Enter (upper)"));
+                let stroke = if upper.hovered() { visuals.widgets.hovered.bg_stroke } else { stroke };
+                painter.rect_filled(top, 0.0, fill);
+                painter.rect_filled(bottom, 0.0, fill);
+                painter.add(egui::Shape::closed_line(vec![
+                    top.min, egui::pos2(top.right(), top.top()), bottom.max,
+                    egui::pos2(bottom.left(), bottom.bottom()), bottom.min,
+                    egui::pos2(top.left(), seam),
+                ], stroke));
+                if upper.clicked() { action = Some(KeyAction::Press(key)); }
+            } else {
+                painter.rect_filled(rect, corner, fill);
+                painter.rect_stroke(rect, corner, stroke, StrokeKind::Inside);
             }
             paint_label(painter, rect, legend, unit * 0.3, text_color);
 
