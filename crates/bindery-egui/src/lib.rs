@@ -44,3 +44,4 @@ mod layout;
 
 pub use convert::{chord_from_egui, key_from_egui, modifiers_from_egui, triggered};
 pub use editor::{EditorResponse, KeymapEditor};
+pub use layout::KeyboardLayout;

@@ -1,6 +1,6 @@
 //! Drawing the on-screen keyboard and reporting what the user clicked.
 
-use crate::layout::{ROWS, WIDTH};
+use crate::layout::{KeyboardLayout, WIDTH};
 use bindery::{Chord, Key, Modifiers, Platform};
 use egui::{vec2, FontId, Rect, Role, Sense, StrokeKind, TextStyle, WidgetInfo};
 use std::collections::{HashMap, HashSet};
@@ -12,6 +12,7 @@ const ROW_GAP: f32 = 0.4;
 /// All chords are concrete (`Mod` already resolved for the platform).
 pub(crate) struct KeyboardView<'a> {
     pub platform: Platform,
+    pub layout: KeyboardLayout,
     /// The modifier layer shown, as concrete modifiers.
     pub layer: Modifiers,
     /// First chord of every binding, with the names of the commands that use it.
@@ -55,7 +56,8 @@ fn paint_label(painter: &egui::Painter, rect: Rect, text: &str, size: f32, color
 pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyAction> {
     let width = ui.available_width();
     let unit = (width / WIDTH).min(ui.text_style_height(&TextStyle::Body) * 2.8);
-    let height = unit * (ROWS.len() as f32 + ROW_GAP);
+    let rows = view.layout.rows();
+    let height = unit * (rows.len() as f32 + ROW_GAP);
     let (area, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     let origin = area.min + vec2((width - unit * WIDTH) / 2.0, 0.0);
 
@@ -64,7 +66,7 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
     let mut action = None;
     let mut seen_modifiers: Vec<Modifiers> = Vec::new();
 
-    for (r, row) in ROWS.iter().enumerate() {
+    for (r, row) in rows.iter().enumerate() {
         let y = (r as f32 + if r > 0 { ROW_GAP } else { 0.0 }) * unit;
         let mut x = 0.0;
         for (c, &(name, cell_width)) in row.iter().enumerate() {
@@ -121,17 +123,20 @@ pub(crate) fn show(ui: &mut egui::Ui, view: &KeyboardView<'_>) -> Option<KeyActi
             };
             painter.rect_filled(rect, corner, fill);
             painter.rect_stroke(rect, corner, stroke, StrokeKind::Inside);
-            paint_label(painter, rect, key.label(), unit * 0.3, text_color);
+            let legend = view.layout.legend(key);
+            if key.name() == "Enter" && view.layout != KeyboardLayout::UsAnsi {
+                let top = Rect::from_min_size(origin + vec2(13.75 * unit, (2.0 + ROW_GAP) * unit), vec2(1.25 * unit, unit)).shrink(unit * 0.04);
+                painter.rect_filled(top, corner, fill);
+                painter.rect_stroke(top, corner, stroke, StrokeKind::Inside);
+                if ui.interact(top, id.with("top"), Sense::click()).clicked() { action = Some(KeyAction::Press(key)); }
+            }
+            paint_label(painter, rect, legend, unit * 0.3, text_color);
 
-            let response = match view.bound.get(&chord) {
-                Some(names) => response.on_hover_ui(|ui| {
-                    for name in names {
-                        ui.label(name);
-                    }
-                }),
-                None => response,
-            };
-            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Key {}", key.label())));
+            let response = response.on_hover_ui(|ui| {
+                if legend != key.name() { ui.label(format!("Physical key: {}", key.code())); }
+                if let Some(names) = view.bound.get(&chord) { for name in names { ui.label(name); } }
+            });
+            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Key {legend}")));
             if response.clicked() {
                 action = Some(KeyAction::Press(key));
             }

@@ -2,6 +2,7 @@
 
 use crate::convert::{chord_from_egui, modifiers_from_egui};
 use crate::keyboard::{self, KeyAction, KeyboardView};
+use crate::layout::KeyboardLayout;
 use bindery::{Binding, Chord, Keymap, Modifiers, Platform};
 use egui::{Align, Button, Frame, Label, Layout, Margin, RichText, Role, TextEdit, WidgetInfo};
 use std::collections::{HashMap, HashSet};
@@ -12,6 +13,8 @@ pub struct EditorResponse {
     /// True in a frame where the editor modified the keymap. Save the
     /// overrides (for example with `Keymap::to_json`) when you see it.
     pub changed: bool,
+    /// True when the user selected a different keyboard layout.
+    pub layout_changed: bool,
 }
 
 /// A command that already uses a key the user is trying to assign.
@@ -43,6 +46,7 @@ enum ListAction {
 /// bindings themselves live in the [`Keymap`] you pass in.
 #[derive(Default)]
 pub struct KeymapEditor {
+    layout: KeyboardLayout,
     search: String,
     selected: Option<String>,
     recording: Option<String>,
@@ -54,6 +58,12 @@ pub struct KeymapEditor {
 }
 
 impl KeymapEditor {
+    /// Currently displayed physical layout.
+    pub fn keyboard_layout(&self) -> KeyboardLayout { self.layout }
+
+    /// Sets the display layout without changing any bindings.
+    pub fn set_keyboard_layout(&mut self, layout: KeyboardLayout) { self.layout = layout; }
+
     /// True while the editor waits for the user to press a shortcut. Do not call
     /// [`triggered`](crate::triggered) in that time, or the key will run a command.
     pub fn is_recording(&self) -> bool {
@@ -83,6 +93,7 @@ impl KeymapEditor {
 
         changed |= self.toolbar(ui, keymap, conflicts.len());
         ui.add_space(ui.spacing().item_spacing.y);
+        let layout_changed = self.layout_controls(ui);
         self.keyboard(ui, keymap, &conflict_chords, &mut changed);
         let hint = match self.selected.as_deref().and_then(|id| keymap.command(id)) {
             Some(c) if c.locked => format!("{} is locked", c.name),
@@ -94,7 +105,7 @@ impl KeymapEditor {
         ui.separator();
         changed |= self.command_list(ui, keymap, &conflict_ids);
 
-        EditorResponse { changed }
+        EditorResponse { changed, layout_changed }
     }
 
     fn forget_removed_commands(&mut self, keymap: &Keymap) {
@@ -157,6 +168,17 @@ impl KeymapEditor {
         changed
     }
 
+    fn layout_controls(&mut self, ui: &mut egui::Ui) -> bool {
+        let before = self.layout;
+        ui.horizontal(|ui| {
+            ui.label("Keyboard layout:");
+            ui.selectable_value(&mut self.layout, KeyboardLayout::UsAnsi, "US ANSI");
+            ui.selectable_value(&mut self.layout, KeyboardLayout::GermanIso, "German ISO");
+            ui.selectable_value(&mut self.layout, KeyboardLayout::FrenchIso, "French ISO");
+        });
+        before != self.layout
+    }
+
     fn keyboard(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap, conflict_chords: &HashSet<Chord>, changed: &mut bool) {
         let platform = keymap.platform();
         let held = modifiers_from_egui(ui.input(|i| i.modifiers));
@@ -177,7 +199,7 @@ impl KeymapEditor {
             .map(|id| keymap.bindings(id).iter().map(|b| b.resolve(platform).chords()[0]).collect())
             .unwrap_or_default();
 
-        let view = KeyboardView { platform, layer, bound: &bound, selected: &selected, conflicts: conflict_chords };
+        let view = KeyboardView { platform, layout: self.layout, layer, bound: &bound, selected: &selected, conflicts: conflict_chords };
         match keyboard::show(ui, &view) {
             Some(KeyAction::Toggle(flag)) => self.toggle_layer(flag),
             Some(KeyAction::Press(key)) => *changed |= self.press_key(keymap, Chord::new(layer, key), platform),
@@ -231,7 +253,7 @@ impl KeymapEditor {
     fn prompt(&mut self, ui: &mut egui::Ui, keymap: &mut Keymap) -> bool {
         let Some(pending) = &self.pending else { return false };
         let platform = keymap.platform();
-        let label = pending.binding.label(platform);
+        let label = self.layout.binding_label(&pending.binding, platform);
         let names = pending.clashes.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
         let locked = pending.clashes.iter().any(|c| c.locked);
         let message = if locked {
@@ -275,7 +297,7 @@ impl KeymapEditor {
 
         if let Some(chord) = self.key_filter {
             ui.horizontal(|ui| {
-                ui.label(format!("Commands using {}", chord.label(platform)));
+                ui.label(format!("Commands using {}", self.layout.chord_label(&chord, platform)));
                 if ui.small_button("Clear filter").clicked() {
                     self.key_filter = None;
                 }
@@ -335,7 +357,7 @@ impl KeymapEditor {
             || [&command.name, &command.group, &command.id]
                 .iter()
                 .any(|text| text.to_lowercase().contains(needle))
-            || bindings.iter().any(|b| b.label(platform).to_lowercase().contains(needle))
+            || bindings.iter().any(|b| self.layout.binding_label(b, platform).to_lowercase().contains(needle) || b.label(platform).to_lowercase().contains(needle) || b.to_string().to_lowercase().contains(needle))
     }
 
     fn row(&self, ui: &mut egui::Ui, keymap: &Keymap, command: &bindery::Command, in_conflict: bool, actions: &mut Vec<ListAction>) {
@@ -355,7 +377,7 @@ impl KeymapEditor {
             });
             ui.horizontal_wrapped(|ui| {
                 for (index, binding) in keymap.bindings(id).iter().enumerate() {
-                    let label = binding.label(platform);
+                    let label = self.layout.binding_label(binding, platform);
                     Frame::new()
                         .fill(ui.visuals().widgets.inactive.weak_bg_fill)
                         .corner_radius(4.0)

@@ -36,6 +36,7 @@ const NAMED: &[(&str, &[&str])] = &[
     ("BracketLeft", &["["]),
     ("BracketRight", &["]"]),
     ("Backslash", &["\\"]),
+    ("IntlBackslash", &[]),
     ("Semicolon", &[";"]),
     ("Quote", &["'"]),
     ("Comma", &[]),
