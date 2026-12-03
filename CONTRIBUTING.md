@@ -47,6 +47,10 @@ You can add a scope: `feat(core): ...`. Keep one change per commit. Say how you 
 - **Do not change what a binding string means.** `Mod+Shift+S` and the key names (W3C `KeyboardEvent.code` names) are part of the file format.
 - Update `CHANGELOG.md` under `Unreleased` for changes users can see.
 
+## Versions
+
+Use `YYMM.#` for release tags, the changelog and the demo window. Start at `.1` each month and increment for each release that month. Cargo requires three numeric components, so use `YY.M.#` internally: `2612.1` becomes `26.12.1`, and `2701.1` becomes `27.1.1`. Update the workspace version, internal dependency constraints and lockfile together.
+
 ## Licence
 
 Bindery is MIT licensed. By submitting a contribution you agree that it is licensed under the same MIT licence. Do not copy code from projects with an incompatible licence (for example GPL).

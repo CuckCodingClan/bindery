@@ -97,5 +97,12 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 700.0]),
         ..Default::default()
     };
-    eframe::run_native("Bindery shortcut editor", options, Box::new(|_cc| Ok(Box::new(Demo::new()))))
+    let title = format!("Bindery {}", release_version());
+    eframe::run_native(&title, options, Box::new(|_cc| Ok(Box::new(Demo::new()))))
+}
+
+fn release_version() -> String {
+    let year: u32 = env!("CARGO_PKG_VERSION_MAJOR").parse().expect("numeric Cargo major");
+    let month: u32 = env!("CARGO_PKG_VERSION_MINOR").parse().expect("numeric Cargo minor");
+    format!("{year:02}{month:02}.{}", env!("CARGO_PKG_VERSION_PATCH"))
 }

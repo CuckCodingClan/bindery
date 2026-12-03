@@ -8,6 +8,8 @@ An embeddable keyboard-shortcut editor for egui apps, with a toolkit-neutral Rus
 
 **VS Code:** Open the repository folder and press **Ctrl+Shift+B** (**Cmd+Shift+B** on macOS) to build and launch the demo from your current checkout. Close the preview before rerunning the task. The first build downloads and compiles dependencies; subsequent builds reuse them. On Windows, install stable Rust with the MSVC toolchain and Visual Studio C++ Build Tools with the Windows SDK. The task keeps build output on your local drive at `%LOCALAPPDATA%\Bindery\target`, even if the checkout is on a network share.
 
+If you open the shared Bindery checkout on the NAS, you are using that checkout directly and do not need to pull separately. A separate clone on your computer still needs a pull to pick up changes on GitHub.
+
 With stable Rust 1.95 or newer and a desktop environment:
 
 ```sh
@@ -27,8 +29,8 @@ Neither crate is published on crates.io. Use a Git dependency pinned to a tag or
 
 ```toml
 [dependencies]
-bindery = { git = "https://github.com/CuckCodingClan/bindery", tag = "v0.1.0", features = ["json"] }
-bindery-egui = { git = "https://github.com/CuckCodingClan/bindery", tag = "v0.1.0" }
+bindery = { git = "https://github.com/CuckCodingClan/bindery", tag = "2612.1", features = ["json"] }
+bindery-egui = { git = "https://github.com/CuckCodingClan/bindery", tag = "2612.1" }
 egui = "0.37"
 ```
 

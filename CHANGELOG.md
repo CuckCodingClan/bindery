@@ -3,9 +3,11 @@
 All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Until 1.0, minor versions may change the API.
+Release versions use `YYMM.#`, with the counter starting at 1 each month. The API can change between releases; pin a Git tag to keep your dependency stable.
 
 ## [Unreleased]
+
+## [2612.1]
 
 ### Added
 
