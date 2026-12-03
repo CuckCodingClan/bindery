@@ -1,0 +1,21 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Bindery: Build and run preview",
+      "type": "process",
+      "command": "cargo",
+      "args": ["run", "--locked", "-p", "bindery-egui", "--example", "demo"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "windows": {
+        "options": {
+          "cwd": "${workspaceFolder}",
+          "env": { "CARGO_TARGET_DIR": "${env:LOCALAPPDATA}\\Bindery\\target" }
+        }
+      },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$rustc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "showReuseMessage": false }
+    }
+  ]
+}

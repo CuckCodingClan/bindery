@@ -6,6 +6,8 @@ An embeddable keyboard-shortcut editor for egui apps, with a toolkit-neutral Rus
 
 ## Try the editor
 
+**VS Code:** Open the repository folder and press **Ctrl+Shift+B** (**Cmd+Shift+B** on macOS) to build and launch the demo from your current checkout. Close the preview before rerunning the task. The first build downloads and compiles dependencies; subsequent builds reuse them. On Windows, install stable Rust with the MSVC toolchain and Visual Studio C++ Build Tools with the Windows SDK. The task keeps build output on your local drive at `%LOCALAPPDATA%\Bindery\target`, even if the checkout is on a network share.
+
 With stable Rust 1.95 or newer and a desktop environment:
 
 ```sh
